@@ -474,9 +474,10 @@ body.lowpower #bcast span{padding-left:8px}
 <script>
 'use strict';
 // ====================== 基本設定 ======================
-const APP_VERSION = 2;
-const SHEET_URL = '';   // Google 試算表網頁應用程式 /exec 網址（寫在這裡的優先於老師面板）
+const APP_VERSION = 3;
+const SHEET_URL = 'https://script.google.com/macros/s/AKfycbyiHew2XCisBhW7OG9BrZmNSjfWj4_v5Jhr-oKTc2uQP7Rc4_A1VNRwMeH_vsePRRb5/exec';   // Google 試算表網頁應用程式 /exec 網址（寫在這裡的優先於老師面板）
 const CHANGELOG = [
+  { v: 3, date: '2026-10-13', add: ['連上 Google 試算表「傳聲筒成績」：所有平板自動存檔，不用每台設定網址'], fix: [] },
   { v: 2, date: '2026-10-11', add: [
     '跳動小球：小球跟著卡片跳，休止符那一拍會「噓」；看譜關卡小球只打拍子',
     '語音和圖示提示（聽、看、拍），不用看字也知道要做什麼',

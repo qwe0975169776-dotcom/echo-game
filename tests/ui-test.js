@@ -304,14 +304,15 @@ let PORT;
   await page.waitForSelector('#teacher.on');
   check(true, '校正完回到老師面板');
   await page.click('[data-t="other"]'); await fits(page, '老師面板（其他）');
-  check((await page.textContent('#tBody')).includes('第 2 版'), '更新日誌有第 2 版');
+  check(/第 \d+ 版/.test(await page.textContent('#tBody')), '更新日誌有版本紀錄');
   await page.click('#tClose');
 
   console.log('新版本提示');
-  net.newerVersion = 3;
+  const curV = Number(/const APP_VERSION = (\d+);/.exec(fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8'))[1]);
+  net.newerVersion = curV + 1;
   await ev(page, () => window.__echo.checkUpdate(false));
   await page.waitForSelector('#updBar.on', { timeout: 5000 });
-  check((await page.textContent('#updBar')).includes('第 3 版'), '有新版本 → 上方出現「點這裡更新」');
+  check((await page.textContent('#updBar')).includes('第 ' + (curV + 1) + ' 版'), '有新版本 → 上方出現「點這裡更新」');
   net.newerVersion = 0;
 
   console.log('伺服器忙碌、回應遺失、沒網路');
