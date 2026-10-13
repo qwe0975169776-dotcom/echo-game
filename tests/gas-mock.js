@@ -57,7 +57,7 @@ function makeEnv(opts) {
   const env = {
     _sheets: sheets, _props: props, _cache: cache, _logs: logs, _io: { reads: 0, cells: 0 }, lockBusy: 0,
     github: { up: true, code: null, fetchCount: 0 },
-    SpreadsheetApp: { openById: id => { if (!id) throw new Error('沒有試算表 ID'); return spreadsheet; } },
+    SpreadsheetApp: { openById: id => { if (!id) throw new Error('沒有試算表 ID'); return spreadsheet; }, getActiveSpreadsheet: () => ({ getId: () => 'ACTIVE_SHEET_ID', getName: spreadsheet.getName }) },
     PropertiesService: {
       getScriptProperties: () => ({
         getProperty: k => (k in props ? props[k] : null),
@@ -98,7 +98,7 @@ function makeEnv(opts) {
 // 載入啟動程式（填好試算表 ID），回傳可以呼叫的 context
 function loadLoader(env, sheetId, pin) {
   let src = fs.readFileSync(path.join(__dirname, '..', 'apps-script', 'loader.gs'), 'utf8');
-  src = src.replace("'【試算表 ID】'", JSON.stringify(sheetId || 'TEST_SHEET_ID'));
+  if (sheetId !== 'AUTO') src = src.replace(/const SETUP_SHEET_ID = '';/, 'const SETUP_SHEET_ID = ' + JSON.stringify(sheetId || 'TEST_SHEET_ID') + ';');
   if (pin) src = src.replace("const SETUP_TEACHER_PIN = '1234';", 'const SETUP_TEACHER_PIN = ' + JSON.stringify(pin) + ';');
   const ctx = vm.createContext(env); // 不傳主環境的 Function
   vm.runInContext(src, ctx, { filename: 'loader.gs' });

@@ -1,4 +1,4 @@
-const SETUP_SHEET_ID = '【試算表 ID】';
+const SETUP_SHEET_ID = '';   // 空白＝自動用這份試算表（從試算表的「擴充功能 → Apps Script」開的才會自動抓到）
 const SETUP_TEACHER_PIN = '1234';   // 老師密碼（之後可在遊戲老師面板修改）
 const CODE_URL = 'https://raw.githubusercontent.com/qwe0975169776-dotcom/echo-game/main/Code.gs';
 const CACHE_MIN = 10;
@@ -6,10 +6,11 @@ function doGet(e)  { return app_().doGet(e); }
 function doPost(e) { return app_().doPost(e); }
 function 一次設定() {
   const p = PropertiesService.getScriptProperties();
-  if (SETUP_SHEET_ID) p.setProperty('SHEET_ID', SETUP_SHEET_ID);
+  const id = SETUP_SHEET_ID || SpreadsheetApp.getActiveSpreadsheet().getId();
+  p.setProperty('SHEET_ID', id);
   if (SETUP_TEACHER_PIN && !p.getProperty('TEACHER_PIN')) p.setProperty('TEACHER_PIN', SETUP_TEACHER_PIN);
   const app = app_(true); app.setup();
-  Logger.log('完成！伺服器程式第 ' + app.CODE_VERSION + ' 版，試算表：' + SpreadsheetApp.openById(SETUP_SHEET_ID).getName());
+  Logger.log('完成！伺服器程式第 ' + app.CODE_VERSION + ' 版，試算表：' + SpreadsheetApp.openById(id).getName());
 }
 function app_(force) {
   const cache = CacheService.getScriptCache();

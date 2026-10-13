@@ -223,3 +223,13 @@ ctx3['一次設定']();
 ok(Number(env3._props.CODE_N) > 5, '大檔案中文也能分段備份（每段不超過 9KB）');
 
 console.log('\n全部通過：' + n + ' 項');
+
+// 啟動程式不填試算表 ID：自動用這份試算表
+{
+  const { makeEnv: mk, loadLoader: ll, codeSrc: cs } = require('./gas-mock');
+  const e4 = mk(); e4.github.code = cs();
+  const c4 = ll(e4, 'AUTO');
+  c4['一次設定']();
+  require('assert').ok(e4._props.SHEET_ID === 'ACTIVE_SHEET_ID' && /完成！/.test(e4._logs.join('\n')));
+  console.log('  ✓ 啟動程式不填試算表 ID 也能自動抓到這份試算表');
+}
