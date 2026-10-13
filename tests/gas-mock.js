@@ -57,7 +57,7 @@ function makeEnv(opts) {
   const env = {
     _sheets: sheets, _props: props, _cache: cache, _logs: logs, _io: { reads: 0, cells: 0 }, lockBusy: 0,
     github: { up: true, code: null, fetchCount: 0 },
-    SpreadsheetApp: { openById: id => { if (!id) throw new Error('沒有試算表 ID'); return spreadsheet; }, getActiveSpreadsheet: () => ({ getId: () => 'ACTIVE_SHEET_ID', getName: spreadsheet.getName }) },
+    SpreadsheetApp: { openById: id => { if (!id) throw new Error('沒有試算表 ID'); return spreadsheet; }, getActiveSpreadsheet: () => Object.assign(spreadsheet, { getId: () => 'ACTIVE_SHEET_ID' }) },
     PropertiesService: {
       getScriptProperties: () => ({
         getProperty: k => (k in props ? props[k] : null),

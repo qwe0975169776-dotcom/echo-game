@@ -2,6 +2,7 @@
 const assert = require('assert');
 const vm = require('vm');
 const { makeEnv, loadLoader, codeSrc, call } = require('./gas-mock');
+const CV = Number(/const CODE_VERSION = (\d+);/.exec(codeSrc())[1]);   // 目前伺服器版本
 
 let n = 0;
 function ok(cond, msg) { assert.ok(cond, msg); n++; console.log('  ✓ ' + msg); }
@@ -15,7 +16,7 @@ const ctx = loadLoader(env, 'SHEET123', '5678');
 
 console.log('一次設定');
 ctx['一次設定']();
-ok(/完成！伺服器程式第 2 版，試算表：傳聲筒成績/.test(env._logs.join('\n')), '紀錄出現「完成！伺服器程式第 2 版」');
+ok(new RegExp('完成！伺服器程式第 ' + CV + ' 版，試算表：傳聲筒成績').test(env._logs.join('\n')), '紀錄出現「完成！伺服器程式第 N 版」');
 ok(env._props.SHEET_ID === 'SHEET123' && env._props.TEACHER_PIN === '5678', '試算表 ID 和老師密碼存進指令碼屬性');
 ok(env._props.FMT === '2', '記下試算表格式第 2 版');
 ok(Number(env._props.CODE_N) >= 1, '伺服器程式有分段備份');
@@ -32,7 +33,7 @@ ok(env._sheets['修改器']._data.some(r => r[0] === '關卡速度' && r[1] === 
 
 console.log('讀取');
 let r = call(ctx, 'GET', { action: 'ping' });
-ok(r.ok && r.version === 2 && r.sheet === '傳聲筒成績', 'ping 回版本和試算表名稱');
+ok(r.ok && r.version === CV && r.sheet === '傳聲筒成績', 'ping 回版本和試算表名稱');
 r = call(ctx, 'GET', { action: 'state' });
 ok(r.ok && r.config.readLevels === 'true' && r.mods.length > 20 && Array.isArray(r.msgs) && !r.save, 'state 一次回設定、修改器、廣播');
 r = call(ctx, 'GET', { action: 'load', name: '小明' });
@@ -180,15 +181,15 @@ ok(env._sheets['修改紀錄'].getLastRow() >= 5, '修改紀錄有寫入');
 
 console.log('selfUpdate 與 GitHub 備份');
 r = call(ctx, 'POST', { action: 'selfUpdate', pin: '9999' });
-ok(r.ok && r.updated === false && /已經是最新版（第 2 版）/.test(r.msg), '沒有新版本 →「已經是最新版」');
+ok(r.ok && r.updated === false && r.msg === '已經是最新版（第 ' + CV + ' 版）', '沒有新版本 →「已經是最新版」');
 env.github.code = codeSrc().replace(/const CODE_VERSION = (\d+);/, (m, v) => 'const CODE_VERSION = ' + (Number(v) + 1) + ';');
-r = call(ctx, 'GET', { action: 'ping' }); ok(r.version === 2, '快取 10 分鐘內還是舊版');
-r = call(ctx, 'POST', { action: 'selfUpdate', pin: '9999' }); ok(r.ok && r.updated && r.msg === '已更新到第 3 版', 'selfUpdate 更新到新版');
-r = call(ctx, 'GET', { action: 'ping' }); ok(r.version === 3, '更新後 ping 回新版');
+r = call(ctx, 'GET', { action: 'ping' }); ok(r.version === CV, '快取 10 分鐘內還是舊版');
+r = call(ctx, 'POST', { action: 'selfUpdate', pin: '9999' }); ok(r.ok && r.updated && r.msg === '已更新到第 ' + (CV + 1) + ' 版', 'selfUpdate 更新到新版');
+r = call(ctx, 'GET', { action: 'ping' }); ok(r.version === CV + 1, '更新後 ping 回新版');
 env.github.up = false; delete env._cache.code;
-r = call(ctx, 'GET', { action: 'ping' }); ok(r.ok && r.version === 3, 'GitHub 連不上時用備份');
+r = call(ctx, 'GET', { action: 'ping' }); ok(r.ok && r.version === CV + 1, 'GitHub 連不上時用備份');
 env.github.up = true; env.github.code = '<html>404</html>'; delete env._cache.code;
-r = call(ctx, 'GET', { action: 'ping' }); ok(r.ok && r.version === 3, 'GitHub 回錯誤內容時也用備份');
+r = call(ctx, 'GET', { action: 'ping' }); ok(r.ok && r.version === CV + 1, 'GitHub 回錯誤內容時也用備份');
 
 console.log('從第 1 版升級（已經有資料的試算表）');
 const env1 = makeEnv(); env1.github.code = codeSrc();
@@ -232,4 +233,19 @@ console.log('\n全部通過：' + n + ' 項');
   c4['一次設定']();
   require('assert').ok(e4._props.SHEET_ID === 'ACTIVE_SHEET_ID' && /完成！/.test(e4._logs.join('\n')));
   console.log('  ✓ 啟動程式不填試算表 ID 也能自動抓到這份試算表');
+}
+
+// 沒執行「一次設定」就部署：自動用所在的試算表；找不到時給看得懂的錯誤
+{
+  const { makeEnv: mk, loadLoader: ll, codeSrc: cs, call: cl } = require('./gas-mock');
+  const e5 = mk(); e5.github.code = cs();
+  const c5 = ll(e5, 'AUTO');
+  const r5 = cl(c5, 'GET', { action: 'ping' });
+  require('assert').ok(r5.ok && e5._props.SHEET_ID === 'ACTIVE_SHEET_ID' && e5._sheets['Users'], JSON.stringify(r5));
+  console.log('  ✓ 沒跑一次設定也能連上（自動用這份試算表、自動建分頁）');
+  const e6 = mk(); e6.github.code = cs(); e6.SpreadsheetApp.getActiveSpreadsheet = () => null;
+  const c6 = ll(e6, 'AUTO');
+  const r6 = cl(c6, 'GET', { action: 'ping' });
+  require('assert').ok(!r6.ok && /一次設定/.test(r6.error), JSON.stringify(r6));
+  console.log('  ✓ 找不到試算表時，錯誤訊息會說要執行「一次設定」');
 }

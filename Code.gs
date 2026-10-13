@@ -1,7 +1,7 @@
 // ===== 節奏傳聲筒：伺服器程式（放在 GitHub，由 Apps Script 的「啟動程式」自動下載執行）=====
 // 注意：這個檔案是公開的，不能寫試算表 ID 和密碼；一律從指令碼屬性讀取。
 // 快取（CacheService）的鍵一律用 'st:' 開頭；'code' 是啟動程式在用的，這裡不能用。
-const CODE_VERSION = 2;
+const CODE_VERSION = 3;
 const FMT = 2;   // 試算表格式版本：表頭有改就 +1，伺服器會自動補上新欄位
 
 const SHEET_HEADERS = {
@@ -75,8 +75,14 @@ function pin_() { return String(PropertiesService.getScriptProperties().getPrope
 let SS_ = null;
 const SH_ = {};
 function ss_() {
-  if (!SS_) SS_ = SpreadsheetApp.openById(PropertiesService.getScriptProperties().getProperty('SHEET_ID'));
-  return SS_;
+  if (SS_) return SS_;
+  const p = PropertiesService.getScriptProperties(), id = p.getProperty('SHEET_ID');
+  if (id) { SS_ = SpreadsheetApp.openById(id); return SS_; }
+  // 還沒執行「一次設定」：程式是從試算表的「擴充功能 → Apps Script」開的，就直接用那份試算表
+  let act = null;
+  try { act = SpreadsheetApp.getActiveSpreadsheet(); } catch (err) {}
+  if (act) { p.setProperty('SHEET_ID', act.getId()); SS_ = act; return SS_; }
+  throw new Error('伺服器還不知道要用哪一份試算表：請到 Apps Script 上方選「一次設定」→ 按「執行」');
 }
 function cache_() { return CacheService.getScriptCache(); }
 function json_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
