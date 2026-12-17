@@ -474,9 +474,10 @@ body.lowpower #bcast span{padding-left:8px}
 <script>
 'use strict';
 // ====================== 基本設定 ======================
-const APP_VERSION = 3;
+const APP_VERSION = 4;
 const SHEET_URL = 'https://script.google.com/macros/s/AKfycbyiHew2XCisBhW7OG9BrZmNSjfWj4_v5Jhr-oKTc2uQP7Rc4_A1VNRwMeH_vsePRRb5/exec';   // Google 試算表網頁應用程式 /exec 網址（寫在這裡的優先於老師面板）
 const CHANGELOG = [
+  { v: 4, date: '2026-12-17', add: ['判定放寬：Perfect 和 Good 的範圍都變大，比較容易拍中'], fix: ['拿掉所有人聲（語音提示），只留拍子和音效'] },
   { v: 3, date: '2026-10-13', add: ['連上 Google 試算表「傳聲筒成績」：所有平板自動存檔，不用每台設定網址'], fix: [] },
   { v: 2, date: '2026-10-11', add: [
     '跳動小球：小球跟著卡片跳，休止符那一拍會「噓」；看譜關卡小球只打拍子',
@@ -903,7 +904,7 @@ function pickVoice() {
   } catch (e) {}
 }
 if (window.speechSynthesis) { pickVoice(); try { speechSynthesis.addEventListener('voiceschanged', pickVoice); } catch (e) {} }
-function voiceOn() { return !!window.speechSynthesis && S.opts.voice && String(S.cfg.voice) !== 'false'; }
+function voiceOn() { return false; } // 人聲全部拿掉（第 4 版）
 function say(text, cb) {
   let done = false;
   const fin = () => { if (!done) { done = true; if (cb) cb(); } };
@@ -1343,8 +1344,8 @@ function buildRound(tokens, bpm, L) {
     b += T.beats;
   });
   const minGap = notes.reduce((m, n, i) => i ? Math.min(m, (n.b - notes[i - 1].b) * beat) : m, beat);
-  const pw = clamp(beat * 0.11, 0.045, 0.08) * L;
-  const gw = Math.min(clamp(beat * 0.24, 0.09, 0.17) * L, minGap * 0.49);
+  const pw = clamp(beat * 0.15, 0.06, 0.11) * L;
+  const gw = Math.min(clamp(beat * 0.32, 0.12, 0.23) * L, minGap * 0.49);
   return { tokens, bpm, beat, beats: b, spans, notes, taps: [], extras: [], pw: Math.min(pw, gw * 0.7), gw, phase: 'idle', holding: null, holdTap: null };
 }
 function renderCards(R, el) {
@@ -1994,7 +1995,6 @@ function openSettings() {
   $('#setList').innerHTML = `
     <div class="setRow"><div class="grow">年級：${g ? ZH[g] + '年級' : '還沒選'}<small>選錯了請找老師改</small></div></div>
     ${tg('metro', '拍的時候播節拍器', '聽示範和拍的時候有小小的嘀嗒聲')}
-    ${tg('voice', '語音提示', '角色會說「仔細聽」「換你拍」、練習模式會唸拍子')}
     ${tg('low', '低耗電模式', '減少特效動畫，舊平板比較順')}
     <div class="setRow"><div class="grow">測試聲音<small>聽不到的話：音量調大、關掉靜音模式</small></div><button class="btn small white" id="setSnd">${ICON.speaker}測試</button></div>
     <div class="setRow"><div class="grow">換人玩<small>目前：${esc(S.save ? S.save.name : '')}</small></div><button class="btn small white" id="setOut">登出</button></div>
@@ -2070,7 +2070,6 @@ function renderTeacher() {
       <div class="tf"><label>商店</label><select id="cShop">${opt('false', '開放', c.shopLocked || 'false')}${opt('true', '鎖住', c.shopLocked)}</select></div>
       <div class="tf"><label>開放到</label><select id="cMax">${opt('', '全部開放', c.maxLevel || '')}${LEVEL_ORDER.map(id => opt(id, levelName(id), c.maxLevel)).join('')}</select></div>
       <div class="tf"><label>看譜關卡</label><select id="cRead">${opt('true', '開（第 4、5 關先看譜）', c.readLevels || 'true')}${opt('false', '關（每關都先示範）', c.readLevels)}</select></div>
-      <div class="tf"><label>語音提示</label><select id="cVoice">${opt('true', '開', c.voice || 'true')}${opt('false', '關（全班同時玩太吵時）', c.voice)}</select></div>
       <div class="tf"><label>速度倍率</label><select id="cSpeed">${['0.6', '0.8', '1', '1.2', '1.4'].map(v => opt(v, v + ' 倍', c.speedMult || '1')).join('')}</select></div>
       <div class="tf"><label>判定寬鬆度</label><select id="cLen">${opt('1.4', '寬鬆', c.leniency || '1')}${opt('1', '標準', c.leniency || '1')}${opt('0.75', '嚴格', c.leniency || '1')}</select></div>
       <div class="tnote">速度和寬鬆度會再依年級自動調整（一年級最慢最寬鬆，六年級最快最嚴格）。</div>
@@ -2082,7 +2081,7 @@ function renderTeacher() {
       <div class="tmsg" id="bMsg"></div>
       <div class="tnote">設定存在試算表「設定」分頁；小朋友的平板大約 1～2 分鐘內會自動更新（在地圖畫面時）。</div>`;
     $('#cSave').onclick = async () => {
-      const conf = { mapClosed: $('#cMap').value, shopLocked: $('#cShop').value, maxLevel: $('#cMax').value, readLevels: $('#cRead').value, voice: $('#cVoice').value,
+      const conf = { mapClosed: $('#cMap').value, shopLocked: $('#cShop').value, maxLevel: $('#cMax').value, readLevels: $('#cRead').value,
         speedMult: $('#cSpeed').value, leniency: $('#cLen').value, classGoal: $('#cGoal').value };
       Object.assign(S.cfg, conf); LS.set('echo_cfg', S.cfg);
       if (!sheetUrl()) { tmsg('#cMsg', '已套用在這台平板（還沒連試算表，其他平板不會同步）'); return; }
