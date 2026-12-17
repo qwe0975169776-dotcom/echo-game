@@ -475,9 +475,10 @@ body.lowpower #bcast span{padding-left:8px}
 <script>
 'use strict';
 // ====================== 基本設定 ======================
-const APP_VERSION = 5;
+const APP_VERSION = 6;
 const SHEET_URL = 'https://script.google.com/macros/s/AKfycbyiHew2XCisBhW7OG9BrZmNSjfWj4_v5Jhr-oKTc2uQP7Rc4_A1VNRwMeH_vsePRRb5/exec';   // Google 試算表網頁應用程式 /exec 網址（寫在這裡的優先於老師面板）
 const CHANGELOG = [
+  { v: 6, date: '2026-12-17', add: ['大魔王：每題都可以再來一次，這題拍好才能下一題（愛心用完要整關重來）'], fix: ['二年級憑記憶拍改到第 4、5 關（前 3 關卡片一直看得到，後面才蓋起來）'] },
   { v: 5, date: '2026-12-17', add: ['二年級「憑記憶拍」：聽完示範後卡片會蓋起來（變成問號），要記住節奏自己拍；同一題錯兩次就不蓋卡片（大魔王關不蓋）'], fix: [] },
   { v: 4, date: '2026-12-17', add: ['判定放寬：Perfect 和 Good 的範圍都變大，比較容易拍中'], fix: ['拿掉所有人聲（語音提示），只留拍子和音效'] },
   { v: 3, date: '2026-10-13', add: ['連上 Google 試算表「傳聲筒成績」：所有平板自動存檔，不用每台設定網址'], fix: [] },
@@ -630,12 +631,13 @@ function levelData(id) {
   const pats = parsePatterns(modVal('關卡節奏', id)) || parsePatterns(d[1]);
   return { id, bpm, pats, boss: id.endsWith('B'), zone: Number(id[0]) };
 }
-// 'echo'＝先示範再拍；'read'＝看譜拍（先看卡片自己拍，錯兩次才示範）
+// 'echo'＝先示範再拍；'read'＝看譜拍（先看卡片自己拍，錯兩次才示範）；'memory'＝先示範（看得到卡片），換你拍時卡片蓋起來
 function levelMode(id) {
   if (String(S.cfg.readLevels) === 'false') return 'echo';
   const n = id.slice(2);
   if (n === 'B') return GRADE[gradeOf()].readBoss ? 'read' : 'echo';
-  return Number(n) >= 4 ? 'read' : 'echo';
+  if (Number(n) >= 4) return GRADE[gradeOf()].memory ? 'memory' : 'read';
+  return 'echo';
 }
 // 五、六年級：把相鄰兩題接成兩小節
 function levelQuestions(ld) {
@@ -1393,9 +1395,9 @@ function runRound() {
   const tokens = isAdv ? G.qs[G.ri] : G.practiceTokens;
   const bpm = Math.max(40, Math.round((isAdv ? G.level.bpm * prof.tempo * G.assist : 80 * G.practiceSpeed) * speedMult()));
   const R = buildRound(tokens, bpm, leniency() * prof.len); G.R = R;
-  R.demo = isAdv ? (G.lvMode === 'echo' || G.att.fails >= 2) : G.practiceDemo;
+  R.demo = isAdv ? (G.lvMode !== 'read' || G.att.fails >= 2) : G.practiceDemo;
   R.read = !R.demo; R.slow = isAdv ? G.assist : 1;
-  R.memory = isAdv && R.demo && !!prof.memory && !G.level.boss && G.att.fails < 2;
+  R.memory = isAdv && G.lvMode === 'memory' && G.att.fails < 2;
   $('#cards').classList.remove('hide');
   $('#playTitle').textContent = isAdv ? levelName(G.level.id) : '練習';
   $('#playBack').innerHTML = ICON.close;
@@ -1619,7 +1621,7 @@ function finishRound() {
     // 沒過＝正確率不到 70%，或在休止符上拍了（題目音很少時正確率還是可能很高）
     res.restHit = R.extras.some(x => x.rest != null);
     G.att.n++; if (res.acc < 70 || res.restHit) G.att.fails++;
-    if (G.level.boss && res.acc < 70) G.hearts--;
+    if (G.level.boss && (res.acc < 70 || res.restHit)) G.hearts--;
   }
   if (S.save) {
     dailyAdd('perfect', res.P); dailyAdd('combo', G.maxCombo, true);
@@ -1666,8 +1668,9 @@ function showCompare(res) {
   $('#cmpMsg').innerHTML = `<span class="cmIc">${ICON[m.ic]}</span><span>${m.text}</span>`;
   $('#cmpSum').innerHTML = `<span class="pill" style="color:var(--perfect)">Perfect ${res.P}</span><span class="pill" style="color:#c58f00">Good ${res.G}</span><span class="pill" style="color:var(--miss)">Miss ${res.M}</span>${res.extra ? `<span class="pill" style="color:var(--miss)">多拍 ${res.extra}</span>` : ''}<span class="pill">正確率 ${res.acc}%</span>`;
   drawCompare(R, res);
-  const boss = G.mode === 'adv' && G.level.boss, weak = (res.acc < 70 || res.restHit) && !boss;
-  $('#cmpRetry').style.display = boss ? 'none' : '';
+  const boss = G.mode === 'adv' && G.level.boss, weak = res.acc < 70 || res.restHit;
+  $('#cmpRetry').style.display = boss && G.hearts <= 0 ? 'none' : '';
+  $('#cmpNext').style.display = boss && weak && G.hearts > 0 ? 'none' : '';   // 大魔王：這題沒拍好就要重來，拍好才能下一題
   $('#cmpRetry').className = 'btn ' + (weak ? '' : 'white');
   $('#cmpRetry').innerHTML = ICON.retry + '再來一次';
   $('#cmpPlay').innerHTML = ICON.speaker + '聽聽看';
