@@ -475,9 +475,10 @@ body.lowpower #bcast span{padding-left:8px}
 <script>
 'use strict';
 // ====================== 基本設定 ======================
-const APP_VERSION = 6;
+const APP_VERSION = 7;
 const SHEET_URL = 'https://script.google.com/macros/s/AKfycbyiHew2XCisBhW7OG9BrZmNSjfWj4_v5Jhr-oKTc2uQP7Rc4_A1VNRwMeH_vsePRRb5/exec';   // Google 試算表網頁應用程式 /exec 網址（寫在這裡的優先於老師面板）
 const CHANGELOG = [
+  { v: 7, date: '2026-12-17', add: ['題目每次隨機抽（同一關的節奏種類變多，不會一直重複）', '老師面板「其他」→ 老師測試帳號：一鍵進入、全部解鎖、可以隨時換年級'], fix: [] },
   { v: 6, date: '2026-12-17', add: ['大魔王：每題都可以再來一次，這題拍好才能下一題（愛心用完要整關重來）'], fix: ['二年級憑記憶拍改到第 4、5 關（前 3 關卡片一直看得到，後面才蓋起來）'] },
   { v: 5, date: '2026-12-17', add: ['二年級「憑記憶拍」：聽完示範後卡片會蓋起來（變成問號），要記住節奏自己拍；同一題錯兩次就不蓋卡片（大魔王關不蓋）'], fix: [] },
   { v: 4, date: '2026-12-17', add: ['判定放寬：Perfect 和 Good 的範圍都變大，比較容易拍中'], fix: ['拿掉所有人聲（語音提示），只留拍子和音效'] },
@@ -629,7 +630,36 @@ function levelData(id) {
   const bpmMod = Number(modVal('關卡速度', id));
   const bpm = bpmMod >= 30 && bpmMod <= 240 ? bpmMod : d[0];
   const pats = parsePatterns(modVal('關卡節奏', id)) || parsePatterns(d[1]);
-  return { id, bpm, pats, boss: id.endsWith('B'), zone: Number(id[0]) };
+  return { id, bpm, pats, boss: id.endsWith('B'), zone: Number(id[0]), custom: (() => { const m = parsePatterns(modVal('關卡節奏', id)); return !!m && m.map(x => x.join(' ')).join('|') !== parsePatterns(d[1]).map(x => x.join(' ')).join('|'); })() };   // 老師改過節奏才固定題目（試算表預設帶原本的節奏）
+}
+// 題目變化：用這關原本的題目當範本（休止符、八分音符的數量範圍），從同一區能用的音符組出所有符合的 4 拍節奏，每次隨機抽
+const ZONE_TOKENS = { 1: ['q', 'r'], 2: ['q', 'e', 'r'] };
+const lastQs = {};
+function combos4(toks) { let out = [[]]; for (let k = 0; k < 4; k++) out = [].concat(...out.map(p => toks.map(t => p.concat(t)))); return out; }
+function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+function levelPool(id) {
+  const d = parsePatterns(LEVELS_DEFAULT[id][1]), toks = ZONE_TOKENS[Number(id[0])];
+  if (!toks || !d.every(p => p.length === 4 && p.every(t => toks.includes(t)))) return d;
+  const cnt = (p, t) => p.filter(x => x === t).length, rng = t => [Math.min(...d.map(p => cnt(p, t))), Math.max(...d.map(p => cnt(p, t)))];
+  const [r0, r1] = rng('r'), [e0, e1] = rng('e');
+  const ok = p => { const r = cnt(p, 'r'), e = cnt(p, 'e'); return r >= r0 && r <= r1 && e >= e0 && e <= e1 && r < 4 && !/r r r/.test(p.join(' ')); };
+  const pool = combos4(toks).filter(ok), key = p => p.join(' ');
+  d.forEach(p => { if (!pool.some(x => key(x) === key(p))) pool.push(p); });
+  return pool;
+}
+function pickQuestions(ld) {
+  if (ld.custom) return ld.pats.map(p => p.slice());
+  const key = p => p.join(' '), n = ld.pats.length, last = lastQs[ld.id] || [];
+  let pool;
+  if (ld.boss) {   // 大魔王：原本的題目＋用第 3～5 關的節奏接成兩小節
+    const z = ld.id[0], parts = [].concat(...['3', '4', '5'].map(k => levelPool(z + '-' + k)));
+    pool = ld.pats.map(p => p.slice());
+    for (let k = 0; k < 12 && parts.length; k++) { const a = parts[Math.floor(Math.random() * parts.length)], b = parts[Math.floor(Math.random() * parts.length)]; if (key(a) !== key(b)) pool.push(a.concat(b)); }
+  } else pool = levelPool(ld.id);
+  const fresh = shuffle(pool.filter(p => !last.includes(key(p)))), old = shuffle(pool.filter(p => last.includes(key(p))));
+  const out = []; fresh.concat(old).forEach(p => { if (out.length < n && !out.some(x => key(x) === key(p))) out.push(p.slice()); });
+  lastQs[ld.id] = out.map(key);
+  return out.length ? out : ld.pats.map(p => p.slice());
 }
 // 'echo'＝先示範再拍；'read'＝看譜拍（先看卡片自己拍，錯兩次才示範）；'memory'＝先示範（看得到卡片），換你拍時卡片蓋起來
 function levelMode(id) {
@@ -641,7 +671,7 @@ function levelMode(id) {
 }
 // 五、六年級：把相鄰兩題接成兩小節
 function levelQuestions(ld) {
-  const pats = ld.pats.map(p => p.slice());
+  const pats = pickQuestions(ld);
   const beats = p => p.reduce((a, t) => a + TOKENS[t].beats, 0);
   if (GRADE[gradeOf()].twoBar && !ld.boss && pats.length >= 2 && pats.every(p => beats(p) === 4)) return pats.map((p, i) => p.concat(pats[(i + 1) % pats.length]));
   return pats;
@@ -1273,7 +1303,8 @@ function updateHomeTop() {
   $('#homeCoins').innerHTML = ICON.coin + S.save.coins;
   $('#shopCoins').innerHTML = ICON.coin + S.save.coins;
   $('#misCoins').innerHTML = ICON.coin + S.save.coins;
-  $('#homeTest').innerHTML = S.test ? '<span class="badge-test">測試模式</span>' : '';
+  $('#homeTest').innerHTML = S.test ? `<button class="badge-test" id="testGrade" style="border:0;font:inherit;cursor:pointer">測試模式・${ZH[gradeOf()]}年級 ▾</button>` : '';
+  if (S.test) $('#testGrade').onclick = showGrade;
   $('#btnMission').classList.toggle('dotRed', dailyReady() > 0);
 }
 function goHome() {
@@ -2169,7 +2200,8 @@ function renderTeacher() {
   }
   if (tTab === 'other') {
     B.innerHTML = `<h3>測試模式</h3>
-      <div class="setRow" style="padding:6px 0"><div class="grow">全部關卡解鎖、成績不寫入試算表<small>只影響這台平板；切換後要重新登入（測試用的存檔和正式的分開）</small></div><button class="tog ${S.test ? 'on' : ''}" id="oTest"></button></div>
+      <div class="setRow" style="padding:6px 0"><div class="grow">老師測試帳號<small>全部關卡、商店都開，金幣很多，成績不寫入試算表；進去後點上面的「測試模式」可以換年級</small></div><button class="btn small" id="oTestGo">進入</button></div>
+      <div class="setRow" style="padding:6px 0"><div class="grow">測試模式開關<small>只影響這台平板；切換後要重新登入（測試用的存檔和正式的分開）</small></div><button class="tog ${S.test ? 'on' : ''}" id="oTest"></button></div>
       <h3>更改老師密碼</h3>
       <div class="tf"><label>舊密碼</label><input id="oOld" type="password" inputmode="numeric"></div>
       <div class="tf"><label>新密碼</label><input id="oNew" type="password" inputmode="numeric"></div>
@@ -2183,6 +2215,12 @@ function renderTeacher() {
       S.test = !S.test; LS.set('echo_test', S.test);
       closeTeacher(); logout();
       toast(S.test ? '已切換到測試模式，請重新登入' : '已切換回正式模式，請重新登入', 3500);
+    };
+    $('#oTestGo').onclick = async () => {
+      S.test = true; LS.set('echo_test', true);
+      closeTeacher(); logout();
+      $('#nameInput').value = '老師測試'; await login();
+      if (S.save && S.save.coins < 9999) { S.save.coins = 9999; persist(); renderHome(); }
     };
     $('#oLock').onclick = () => { S.pin = null; closeTeacher(); };
     $('#oPin').onclick = async () => {
@@ -2279,7 +2317,7 @@ $('#calBack').onclick = calibLeave; $('#calSkip').onclick = calibLeave; $('#calS
 document.addEventListener('gesturestart', e => e.preventDefault());
 
 // 給自動測試用
-window.__echo = { G, S, CAL, persist, goHome, press, release, heardNow: p => heardNow(p), latSec, flush, checkUpdate, pending: () => ({ dirty: getDirty(), recs: getRecs() }), say };
+window.__echo = { pick: id => pickQuestions(levelData(id)), G, S, CAL, persist, goHome, press, release, heardNow: p => heardNow(p), latSec, flush, checkUpdate, pending: () => ({ dirty: getDirty(), recs: getRecs() }), say };
 
 // 初始化
 $('#logoSvg').innerHTML = logoSvg();
